@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#04070c">
+<title>J.A.R.V.I.S.</title>
+<link rel="manifest" href="manifest.json">
+<style>
+:root{--c:#29d3ff;--bg:#04070c}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{
+  background:radial-gradient(circle at 50% 28%,#0b2a3d 0%,var(--bg) 70%);
+  color:var(--c);font-family:"Trebuchet MS",Arial,sans-serif;
+  display:flex;flex-direction:column;overflow:hidden;
+  padding:calc(env(safe-area-inset-top,0px) + 6px) 12px calc(env(safe-area-inset-bottom,0px) + 8px);
+}
+header{display:flex;justify-content:space-between;font-size:11px;letter-spacing:2px;opacity:.8;padding:4px 4px 0}
+#clock{font-size:44px;text-align:center;font-weight:bold;letter-spacing:3px;text-shadow:0 0 12px var(--c);margin-top:2px}
+#date{text-align:center;font-size:12px;opacity:.7;letter-spacing:2px}
+#reactor{display:block;margin:4px auto 0}
+#greet{text-align:center;font-size:15px;min-height:22px;margin:2px 0 6px}
+#stats{display:flex;justify-content:space-around;font-size:11px;letter-spacing:1px;opacity:.9}
+#stats b{color:#dff}
+#log{flex:1;min-height:90px;overflow-y:auto;margin:10px 0 8px;font-size:14px;line-height:1.4;
+  border:1px solid #1d4d66;border-radius:12px;padding:8px 10px;background:rgba(0,20,30,.55)}
+.me{color:#9fe9ff;text-align:right;margin:5px 0}
+.ai{margin:5px 0}
+.ai::before{content:"J.A.R.V.I.S. › ";opacity:.6;font-size:11px}
+#quick{display:flex;gap:6px;overflow-x:auto;padding-bottom:8px}
+#quick button{white-space:nowrap;padding:7px 12px;font-size:13px}
+#row{display:flex;gap:6px}
+input{flex:1;min-width:0;background:#06202d;border:1px solid var(--c);color:#dff;border-radius:22px;padding:12px 14px;font-size:16px;outline:none}
+button{background:#06202d;border:1px solid var(--c);color:var(--c);border-radius:22px;padding:0 14px;font-size:16px;min-width:48px;height:44px;cursor:pointer}
+button.on{box-shadow:0 0 14px var(--c);background:#0a3a50}
+</style>
+</head>
+<body>
+
+<header><span>SISTEMA EN LÍNEA</span><span id="bat">BAT --</span></header>
+<div id="clock">--:--</div>
+<div id="date"></div>
+<canvas id="reactor"></canvas>
+<div id="greet"></div>
+<div id="stats">
+  <span>NÚCLEOS <b id="cores">-</b></span>
+  <span>RED <b id="net">-</b></span>
+  <span>NÚCLEO <b>ESTABLE</b></span>
+</div>
+<div id="log"></div>
+<div id="quick"></div>
+<div id="row">
+  <input id="inp" placeholder="Escriba una orden..." autocomplete="off">
+  <button id="mic" title="Hablar">🎤</button>
+  <button id="go" title="Enviar">➤</button>
+</div>
+
+<script>
+// ===== PERSONALIZA AQUÍ =====
+const USER = "Señor";          // cómo te llama el asistente
+const VOZ_LANG = "es-419";     // español latinoamericano
+// ============================
+
+const $ = id => document.getElementById(id);
+const log = $("log");
+
+function add(texto, clase) {
+  const d = document.createElement("div");
+  d.className = clase;
+  d.textContent = texto;
+  log.appendChild(d);
+  log.scrollTop = log.scrollHeight;
+}
+
+function say(texto) {
+  add(texto, "ai");
+  try {
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(texto);
+    u.lang = VOZ_LANG; u.pitch = 0.85; u.rate = 1.05;
+    speechSynthesis.speak(u);
+  } catch (e) {}
+}
+
+// ---------- Órdenes ----------
+function normalizar(s) {
+  return s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
+}
+
+function responder(raw) {
+  const q = normalizar(raw);
+  if (!q) return;
+  add(raw, "me");
+  const ahora = new Date();
+  let r;
+
+  if (/^(hola|buenas|buenos)/.test(q)) {
+    r = `Hola, ${USER}. ¿En qué le puedo ayudar?`;
+  } else if (/quien eres|como te llamas/.test(q)) {
+    r = "Soy J.A.R.V.I.S., el asistente de esta interfaz.";
+  } else if (/hora/.test(q)) {
+    r = `Son las ${ahora.toLocaleTimeString("es", { hour: "2-digit", minute: "2-digit" })}, ${USER}.`;
+  } else if (/fecha|que dia|qué día/.test(q)) {
+    r = "Hoy es " + ahora.toLocaleDateString("es", { weekday: "long", day: "numeric", month: "long", year: "numeric" }) + ".";
+  } else if (/bateria|batería/.test(q)) {
+    r = $("bat").textContent.replace("BAT ", "La batería está en ") + ".";
+  } else if (/calcula|cuanto es|cuánto es|\d/.test(q)) {
+    const expr = q.replace(/[x×]/g, "*").replace(/calcula|cuanto es|cuánto es/g, "").replace(/[^0-9+\-*/(). ]/g, "").trim();
+    if (/\d/.test(expr)) {
+      try {
+        const v = Function('"use strict";return (' + expr + ')')();
+        r = `El resultado es ${v}.`;
+      } catch (e) { r = "No pude calcular eso. Pruebe algo como: calcula 12 x 8."; }
+    } else {
+      r = "Diga qué quiere calcular, por ejemplo: calcula 12 x 8.";
+    }
+  } else if (/ayuda|que puedes|qué puedes/.test(q)) {
+    r = "Puedo decir la hora, la fecha, el estado de la batería y hacer cálculos. También puedo responder a su voz con el micrófono.";
+  } else if (/abre|abrir|llama|envia|envía/.test(q)) {
+    r = "Esta interfaz no puede abrir aplicaciones ni controlar su teléfono. Solo responde a órdenes en pantalla.";
+  } else {
+    r = `No reconozco esa orden, ${USER}. Pruebe con: hora, fecha, batería, calcula 2 + 2 o ayuda.`;
+  }
+  say(r);
+}
+
+// ---------- Entrada ----------
+function enviar() {
+  const v = $("inp").value;
+  $("inp").value = "";
+  responder(v);
+}
+$("go").onclick = enviar;
+$("inp").addEventListener("keydown", e => { if (e.key === "Enter") enviar(); });
+
+// Micrófono (Chrome en Android)
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+$("mic").onclick = () => {
+  if (!SR) { say("El micrófono no está disponible en este navegador. Use Chrome."); return; }
+  const rec = new SR();
+  rec.lang = VOZ_LANG;
+  rec.onstart = () => $("mic").classList.add("on");
+  rec.onend = () => $("mic").classList.remove("on");
+  rec.onresult = e => responder(e.results[0][0].transcript);
+  rec.onerror = () => say("No pude escuchar. Intente de nuevo.");
+  rec.start();
+};
+
+// Botones rápidos
+["Hora", "Fecha", "Batería", "Calcula 12 x 8", "Ayuda"].forEach(t => {
+  const b = document.createElement("button");
+  b.textContent = t;
+  b.onclick = () => responder(t);
+  $("quick").appendChild(b);
+});
+
+// ---------- Reloj y saludo ----------
+function reloj() {
+  const n = new Date();
+  $("clock").textContent = n.toLocaleTimeString("es", { hour: "2-digit", minute: "2-digit" });
+  $("date").textContent = n.toLocaleDateString("es", { weekday: "long", day: "numeric", month: "long" }).toUpperCase();
+}
+reloj(); setInterval(reloj, 1000);
+
+function saludo() {
+  const h = new Date().getHours();
+  const s = h < 12 ? "Buenos días" : h < 19 ? "Buenas tardes" : "Buenas noches";
+  $("greet").textContent = `${s}, ${USER}. Todos los sistemas en línea.`;
+  add(`${s}, ${USER}. Todos los sistemas en línea. ¿Qué necesita?`, "ai");
+}
+saludo();
+
+// ---------- Datos reales del teléfono ----------
+$("cores").textContent = navigator.hardwareConcurrency || "-";
+$("net").textContent = (navigator.connection && navigator.connection.effectiveType)
+  ? navigator.connection.effectiveType.toUpperCase() : "N/D";
+if (navigator.getBattery) {
+  navigator.getBattery().then(b => {
+    const u = () => $("bat").textContent = `BAT ${Math.round(b.level * 100)}%${b.charging ? " ⚡" : ""}`;
+    u();
+    b.addEventListener("levelchange", u);
+    b.addEventListener("chargingchange", u);
+  });
+}
+
+// ---------- Reactor animado ----------
+const cv = $("reactor"), ctx = cv.getContext("2d");
+let S = 240;
+function ajustar() {
+  S = Math.min(window.innerWidth * 0.5, 210);
+  const d = window.devicePixelRatio || 1;
+  cv.width = cv.height = S * d;
+  cv.style.width = cv.style.height = S + "px";
+  ctx.setTransform(d, 0, 0, d, 0, 0);
+}
+ajustar();
+window.addEventListener("resize", ajustar);
+
+let t = 0;
+function dibujar() {
+  t += 0.02;
+  const c = S / 2;
+  ctx.clearRect(0, 0, S, S);
+
+  const g = ctx.createRadialGradient(c, c, 0, c, c, c);
+  g.addColorStop(0, "rgba(41,211,255,0.35)");
+  g.addColorStop(1, "rgba(41,211,255,0)");
+  ctx.fillStyle = g;
+  ctx.beginPath(); ctx.arc(c, c, c, 0, Math.PI * 2); ctx.fill();
+
+  for (let i = 0; i < 3; i++) {
+    const r = c * (0.9 - i * 0.14);
+    ctx.save();
+    ctx.translate(c, c);
+    ctx.rotate(t * (i % 2 ? -0.7 : 1) * (1 + i * 0.3));
+    ctx.setLineDash([r * 0.25, r * 0.1]);
+    ctx.strokeStyle = `rgba(41,211,255,${0.9 - i * 0.2})`;
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.stroke();
+    ctx.restore();
+  }
+
+  const p = 1 + Math.sin(t * 3) * 0.06;
+  ctx.beginPath();
+  ctx.arc(c, c, c * 0.3 * p, 0, Math.PI * 2);
+  ctx.fillStyle = "#bff6ff";
+  ctx.shadowColor = "#29d3ff";
+  ctx.shadowBlur = 24;
+  ctx.fill();
+  ctx.shadowBlur = 0;
+
+  requestAnimationFrame(dibujar);
+}
+dibujar();
+</script>
+</body>
+</html>
